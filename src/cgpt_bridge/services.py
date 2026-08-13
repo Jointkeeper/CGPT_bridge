@@ -9,6 +9,7 @@ from typing import Any
 
 from cgpt_bridge.assets import AssetService
 from cgpt_bridge.config import BridgeConfig
+from cgpt_bridge.git_ops import GitService
 from cgpt_bridge.safety import Consent, move_to_trash, resolve_project_path, sha256_file
 
 MAX_TEXT_BYTES = 1 * 1024 * 1024
@@ -24,6 +25,7 @@ class BridgeServices:
         self.config = config
         self.consent = consent
         self.assets = AssetService(config, consent)
+        self.git = GitService(config, consent)
 
     def _project_root(self, project_id: str) -> Path:
         return self.config.project(project_id).root
@@ -158,11 +160,7 @@ class BridgeServices:
         return {"projects": sorted(self.config.projects), "default_project": self.config.default_project, "writes_enabled": self.consent.writes_enabled(), "ui_control_enabled": self.consent.ui_enabled()}
 
     def git_status(self, project_id: str) -> dict[str, Any]:
-        root = self._project_root(project_id)
-        result = subprocess.run(["git", "status", "--short", "--branch"], cwd=root, text=True, encoding="utf-8", capture_output=True, timeout=30, check=False)
-        if result.returncode != 0:
-            raise ValueError("Configured project is not a usable Git repository.")
-        return {"project": project_id, "status": result.stdout}
+        return self.git.status(project_id)
 
     def validate(self, project_id: str, task: str) -> dict[str, Any]:
         project_id = str(project_id).strip().lower()

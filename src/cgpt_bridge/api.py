@@ -84,6 +84,18 @@ class _Handler(BaseHTTPRequestHandler):
                 result = services.assets.validate(body.get("project", ""), body.get("path", ""), expected_width=body.get("expected_width"), expected_height=body.get("expected_height"), require_alpha=body.get("require_alpha"))
             elif self.path == "/bridge/git" and operation == "status":
                 result = services.git_status(body.get("project", ""))
+            elif self.path == "/bridge/git" and operation == "diff":
+                result = services.git.diff(body.get("project", ""))
+            elif self.path == "/bridge/git" and operation == "branches":
+                result = services.git.branches(body.get("project", ""))
+            elif self.path == "/bridge/git" and operation == "log":
+                result = services.git.log(body.get("project", ""), body.get("limit", 20))
+            elif self.path == "/bridge/git" and operation == "worktrees":
+                result = services.git.worktrees(body.get("project", ""))
+            elif self.path == "/bridge/git" and operation == "stage":
+                result = services.git.stage(body.get("project", ""), body.get("paths", []))
+            elif self.path == "/bridge/git" and operation == "commit":
+                result = services.git.commit(body.get("project", ""), body.get("message", ""))
             elif self.path == "/bridge/validate" and operation == "run":
                 result = services.validate(body.get("project", ""), body.get("task", ""))
             elif self.path == "/bridge/admin" and operation == "status":

@@ -88,6 +88,12 @@ class ApiTests(unittest.TestCase):
 
         self.assertEqual({"create_binary", "write_binary", "import", "metadata", "image_inspect", "validate"}, set(asset))
 
+    def test_git_facade_exposes_only_conservative_fixed_argument_operations(self) -> None:
+        schema = build_schema("https://example.test")
+        git = schema["paths"]["/bridge/git"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["operation"]["enum"]
+
+        self.assertEqual({"status", "diff", "branches", "log", "worktrees", "stage", "commit"}, set(git))
+
 
 if __name__ == "__main__":
     unittest.main()
