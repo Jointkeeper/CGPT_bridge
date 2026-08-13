@@ -20,3 +20,6 @@ OPENAPI_READY.json
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local linked worktrees
+.worktrees/
