@@ -159,7 +159,7 @@ class BridgeServices:
         return {"project": project_id, "path": target.relative_to(root).as_posix(), "size_bytes": target.stat().st_size, "sha256": sha256_file(target), "extension": target.suffix.lower()}
 
     def admin_status(self) -> dict[str, Any]:
-        return {"projects": sorted(self.config.projects), "default_project": self.config.default_project, "writes_enabled": self.consent.writes_enabled(), "ui_control_enabled": self.consent.ui_enabled()}
+        return {"projects": sorted(self.config.projects), "default_project": self.config.default_project, "writes_enabled": self.consent.writes_enabled()}
 
     def admin_audit(self, limit: int = 50) -> dict[str, Any]:
         return {"events": self.audit_log.recent(limit)}
@@ -172,7 +172,7 @@ class BridgeServices:
         return {"backups": [{"path": str(path.relative_to(self.consent.state_root)), "size_bytes": path.stat().st_size} for path in entries]}
 
     def admin_consent(self) -> dict[str, Any]:
-        return {"writes_enabled": self.consent.writes_enabled(), "ui_control_enabled": self.consent.ui_enabled(), "managed_locally": True}
+        return {"writes_enabled": self.consent.writes_enabled(), "managed_locally": True}
 
     def git_status(self, project_id: str) -> dict[str, Any]:
         return self.git.status(project_id)

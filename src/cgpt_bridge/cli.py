@@ -29,8 +29,6 @@ def main(argv: list[str] | None = None) -> None:
     start.add_argument("--port", type=int, default=8753)
     toggle = commands.add_parser("writes")
     toggle.add_argument("value", choices=["on", "off"])
-    ui = commands.add_parser("ui")
-    ui.add_argument("value", choices=["on", "off"])
     args = parser.parse_args(argv)
     paths = StatePaths(root=Path(args.state_dir).resolve()) if args.state_dir else StatePaths.for_current_user()
     config = BridgeConfig.initialize(paths.config)
@@ -43,9 +41,9 @@ def main(argv: list[str] | None = None) -> None:
         config.add_project(args.id, Path(args.root)); config.save(); print(args.id); return
     if args.command == "schema":
         print(json.dumps(build_schema(args.server_url), indent=2)); return
-    if args.command in {"writes", "ui"}:
-        method = getattr(consent, f"{'enable' if args.value == 'on' else 'disable'}_{'writes' if args.command == 'writes' else 'ui'}")
-        method(); print(f"{args.command} {args.value}"); return
+    if args.command == "writes":
+        method = consent.enable_writes if args.value == "on" else consent.disable_writes
+        method(); print(f"writes {args.value}"); return
     server = BridgeHttpServer(("127.0.0.1", args.port), BridgeServices(config, consent), config.token)
     print(f"CGPT Bridge listening on http://127.0.0.1:{server.server_port}")
     server.serve_forever()

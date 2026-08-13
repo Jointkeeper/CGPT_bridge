@@ -22,18 +22,15 @@ class SafetyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "(?i)secret"):
                 resolve_project_path(root, ".env")
 
-    def test_write_and_ui_consent_are_separate_local_flags(self) -> None:
+    def test_only_write_consent_exists_in_the_non_ui_core_release(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             consent = Consent(Path(temp))
 
             with self.assertRaisesRegex(PermissionError, "Writes disabled"):
                 consent.require_writes()
-            with self.assertRaisesRegex(PermissionError, "UI control disabled"):
-                consent.require_ui()
             consent.enable_writes()
             consent.require_writes()
-            with self.assertRaisesRegex(PermissionError, "UI control disabled"):
-                consent.require_ui()
+            self.assertFalse(hasattr(consent, "enable_ui"))
 
     def test_move_to_trash_requires_the_current_sha(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

@@ -1,15 +1,13 @@
 # CGPT Bridge
 
-CGPT Bridge is a local, self-hosted safety boundary between a Custom GPT Action and directories you explicitly select. It provides a compact seven-action OpenAPI facade for project reads, consent-gated text edits, named validation commands, and safe Git inspection.
-
-> **Status: v0.1 pre-release.** The portable core is ready for testing. Asset processing, Godot integration, and desktop UI control are planned adapters and are not yet exposed by the public server.
+CGPT Bridge is a local, self-hosted safety boundary between a Custom GPT Action and directories you explicitly select. Version 1.0 provides six compact Actions for project files, binary assets, validation, Git, and bridge administration.
 
 ## Safety model
 
 - The server binds to `127.0.0.1` by default.
 - Every project root is explicitly registered by you.
 - Requests cannot provide arbitrary shell commands.
-- Writes require a separate local toggle.
+- Text, asset, stage, and commit changes require a local write toggle.
 - Project traversal and common secret-bearing paths are rejected.
 - The generated Action token stays in your local state directory and is never included in the schema.
 
@@ -18,14 +16,16 @@ CGPT Bridge is a local, self-hosted safety boundary between a Custom GPT Action 
 Requires Python 3.11 or later and Git for Git operations.
 
 ```bash
-python -m pip install .
+pipx install cgpt-bridge
 cgpt-bridge init
 cgpt-bridge add-project my-project /absolute/path/to/project
 cgpt-bridge schema --server-url https://your-authenticated-tunnel.example > OPENAPI_READY.json
 cgpt-bridge start
 ```
 
-On Windows use an absolute path such as `C:\Projects\my-project`.
+If you are working from a source checkout, use `python -m pip install .` instead. On Windows use an absolute path such as `C:\Projects\my-project`.
+
+`cgpt-bridge doctor` verifies Git, registered project roots, and configured validation executables. Runtime state is outside the repository: `%LOCALAPPDATA%\CGPT Bridge` on Windows, `~/Library/Application Support/CGPT Bridge` on macOS, and `$XDG_STATE_HOME/CGPT Bridge` (or `~/.local/state/CGPT Bridge`) on Linux.
 
 ## Custom GPT setup
 
@@ -36,15 +36,29 @@ On Windows use an absolute path such as `C:\Projects\my-project`.
 
 Custom GPT Actions cannot attach a local screenshot into the current chat. Never expose a bridge without authentication or register project roots you do not intend the GPT to access.
 
-## v0.1 Actions
+## v1.0 Actions
 
-The schema intentionally remains at seven Actions. Their currently supported operations are `read`, `write`, `metadata`, `run`, `status` (Git), `status` (bridge administration), and `status` (visual adapter availability). A visual `unsupported` response means no desktop adapter has been installed; it is not a failed screenshot capture.
+| Action | Operations |
+| --- | --- |
+| `bridgeRead` | `projects`, `tree`, `read`, `search`, `metadata` |
+| `bridgeEdit` | `create`, `write`, `replace`, `patch`, `delete` |
+| `bridgeAsset` | `create_binary`, `write_binary`, `import`, `metadata`, `image_inspect`, `validate` |
+| `bridgeValidate` | `run` |
+| `bridgeGit` | `status`, `diff`, `branches`, `log`, `worktrees`, `stage`, `commit` |
+| `bridgeAdmin` | `status`, `audit`, `backups`, `consent` |
+
+`bridgeAsset import` accepts only a basename located in a user-configured staging directory. Binary create/write supports PNG in v1.0, is limited to 8 MiB, and requires SHA-256 when replacing an existing file. Every delete moves a file to bridge-owned trash. Validation runs only literal command arrays stored in your local configuration.
+
+## Non-goals
+
+CGPT Bridge v1.0 intentionally has no Godot integration, desktop UI control, mouse/keyboard automation, screenshots, visual review, external vision calls, arbitrary shell, remote Git operations, or bundled tunnel provider.
 
 ## Development
 
 ```bash
 python -m unittest discover -s tests -v
 python -m pip install .
+python scripts/check_release_hygiene.py
 ```
 
 See [README_RU.md](README_RU.md), [SECURITY.md](SECURITY.md), and [CONTRIBUTING.md](CONTRIBUTING.md).

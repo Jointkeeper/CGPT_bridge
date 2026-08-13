@@ -4,6 +4,8 @@
   "projects": {
     "my-project": {
       "root": "/absolute/path/to/project",
+      "asset_dirs": ["assets"],
+      "staging_dirs": ["/absolute/path/to/cgpt-bridge-staging"],
       "validation": {
         "unit_tests": ["python", "-m", "unittest", "discover", "-v"]
       }

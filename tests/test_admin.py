@@ -26,4 +26,4 @@ class AdminTests(unittest.TestCase):
             self.assertEqual(1, len(audit["events"]))
             self.assertNotIn(config.token, json.dumps(audit))
             self.assertFalse(status["writes_enabled"])
-            self.assertFalse(status["ui_control_enabled"])
+            self.assertNotIn("ui_control_enabled", status)

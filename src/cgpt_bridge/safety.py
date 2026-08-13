@@ -43,7 +43,6 @@ class Consent:
         self.state_root = Path(state_root)
         self.state_root.mkdir(parents=True, exist_ok=True)
         self._writes = self.state_root / "writes.enabled"
-        self._ui = self.state_root / "ui.enabled"
 
     def enable_writes(self) -> None:
         self._writes.write_text("enabled\n", encoding="ascii")
@@ -51,25 +50,12 @@ class Consent:
     def disable_writes(self) -> None:
         self._writes.unlink(missing_ok=True)
 
-    def enable_ui(self) -> None:
-        self._ui.write_text("enabled\n", encoding="ascii")
-
-    def disable_ui(self) -> None:
-        self._ui.unlink(missing_ok=True)
-
     def require_writes(self) -> None:
         if not self._writes.exists():
             raise PermissionError("Writes disabled locally. Enable them with cgpt-bridge writes on.")
 
-    def require_ui(self) -> None:
-        if not self._ui.exists():
-            raise PermissionError("UI control disabled locally. Enable it with cgpt-bridge ui on.")
-
     def writes_enabled(self) -> bool:
         return self._writes.exists()
-
-    def ui_enabled(self) -> bool:
-        return self._ui.exists()
 
 
 def move_to_trash(project_root: Path, trash_root: Path, path: Path, expected_sha256: str) -> str:

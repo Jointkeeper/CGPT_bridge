@@ -44,7 +44,7 @@ class ApiTests(unittest.TestCase):
             urllib.request.urlopen(request)
         self.assertEqual(401, error.exception.code)
 
-    def test_schema_has_exactly_seven_actions(self) -> None:
+    def test_schema_has_exactly_six_actions(self) -> None:
         schema = build_schema("https://example.test")
         operation_ids = {item["post"]["operationId"] for item in schema["paths"].values()}
         self.assertEqual({"bridgeRead", "bridgeEdit", "bridgeAsset", "bridgeValidate", "bridgeGit", "bridgeAdmin"}, operation_ids)
