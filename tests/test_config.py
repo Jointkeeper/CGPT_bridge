@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from cgpt_bridge.config import BridgeConfig
+from cgpt_bridge.doctor import doctor_report
 
 
 class BridgeConfigTests(unittest.TestCase):
@@ -30,6 +31,28 @@ class BridgeConfigTests(unittest.TestCase):
 
             with self.assertRaisesRegex(FileNotFoundError, "Project root"):
                 config.add_project("missing", Path(temp) / "missing")
+
+    def test_add_project_rejects_asset_directories_outside_the_registered_root(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "project"
+            root.mkdir()
+            config = BridgeConfig.initialize(Path(temp) / "config.json")
+
+            with self.assertRaisesRegex(ValueError, "asset"):
+                config.add_project("demo", root, asset_dirs=["../outside"])
+
+    def test_doctor_reports_project_and_git_checks_without_exposing_the_token(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "project"
+            root.mkdir()
+            config = BridgeConfig.initialize(Path(temp) / "config.json")
+            config.add_project("demo", root)
+
+            report = doctor_report(config)
+
+            self.assertIn("checks", report)
+            self.assertTrue(any(check["name"] == "git" for check in report["checks"]))
+            self.assertNotIn(config.token, json.dumps(report))
 
 
 if __name__ == "__main__":

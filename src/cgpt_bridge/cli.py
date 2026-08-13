@@ -6,17 +6,19 @@ from pathlib import Path
 
 from cgpt_bridge.api import BridgeHttpServer
 from cgpt_bridge.config import BridgeConfig
+from cgpt_bridge.doctor import doctor_report
 from cgpt_bridge.safety import Consent
 from cgpt_bridge.schema import build_schema
 from cgpt_bridge.services import BridgeServices
 from cgpt_bridge.state import StatePaths
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="cgpt-bridge")
     parser.add_argument("--state-dir")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init")
+    commands.add_parser("doctor")
     add = commands.add_parser("add-project")
     add.add_argument("id")
     add.add_argument("root")
@@ -29,12 +31,14 @@ def main() -> None:
     toggle.add_argument("value", choices=["on", "off"])
     ui = commands.add_parser("ui")
     ui.add_argument("value", choices=["on", "off"])
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     paths = StatePaths(root=Path(args.state_dir).resolve()) if args.state_dir else StatePaths.for_current_user()
     config = BridgeConfig.initialize(paths.config)
     consent = Consent(paths.root)
     if args.command == "init":
         config.save(); print(config.path); return
+    if args.command == "doctor":
+        print(json.dumps(doctor_report(config), ensure_ascii=False)); return
     if args.command == "add-project":
         config.add_project(args.id, Path(args.root)); config.save(); print(args.id); return
     if args.command == "schema":
