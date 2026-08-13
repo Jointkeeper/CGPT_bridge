@@ -1,0 +1,54 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from cgpt_bridge.safety import Consent, move_to_trash, resolve_project_path, sha256_file
+
+
+class SafetyTests(unittest.TestCase):
+    def test_resolve_project_path_rejects_traversal_and_secret_names(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "project"
+            root.mkdir()
+            (root / "safe.txt").write_text("safe", encoding="utf-8")
+            (root / ".env").write_text("not-for-bridge", encoding="utf-8")
+
+            self.assertEqual(root / "safe.txt", resolve_project_path(root, "safe.txt"))
+            with self.assertRaisesRegex(ValueError, "escapes"):
+                resolve_project_path(root, "../outside.txt")
+            with self.assertRaisesRegex(ValueError, "(?i)secret"):
+                resolve_project_path(root, ".env")
+
+    def test_write_and_ui_consent_are_separate_local_flags(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            consent = Consent(Path(temp))
+
+            with self.assertRaisesRegex(PermissionError, "Writes disabled"):
+                consent.require_writes()
+            with self.assertRaisesRegex(PermissionError, "UI control disabled"):
+                consent.require_ui()
+            consent.enable_writes()
+            consent.require_writes()
+            with self.assertRaisesRegex(PermissionError, "UI control disabled"):
+                consent.require_ui()
+
+    def test_move_to_trash_requires_the_current_sha(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "project"
+            trash = Path(temp) / "trash"
+            root.mkdir()
+            asset = root / "asset.png"
+            asset.write_bytes(b"example-image")
+
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                move_to_trash(root, trash, asset, "not-current")
+            result = move_to_trash(root, trash, asset, sha256_file(asset))
+
+            self.assertFalse(asset.exists())
+            self.assertTrue((trash / result).is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()
