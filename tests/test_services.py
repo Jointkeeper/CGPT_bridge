@@ -59,6 +59,30 @@ class BridgeServicesTests(unittest.TestCase):
         self.assertEqual("updated", (self.root / "hello.txt").read_text(encoding="utf-8"))
         self.assertTrue(Path(result["backup_path"]).is_file())
 
+    def test_tree_and_search_are_bounded_to_the_registered_project(self) -> None:
+        source = self.root / "src"
+        source.mkdir()
+        (source / "app.py").write_text("needle = True\n", encoding="utf-8")
+
+        tree = self.services.tree("demo", "src", max_depth=2, limit=10)
+        search = self.services.search("demo", "needle", "src")
+
+        self.assertEqual(["src/app.py"], tree["paths"])
+        self.assertEqual(["src/app.py"], search["paths"])
+
+    def test_replace_patch_and_delete_require_current_sha(self) -> None:
+        current = sha256_file(self.root / "hello.txt")
+        self.services.consent.enable_writes()
+        with self.assertRaisesRegex(ValueError, "expected_sha256"):
+            self.services.replace("demo", "hello.txt", "hello", "updated", expected_sha256="stale")
+
+        replaced = self.services.replace("demo", "hello.txt", "hello", "updated", expected_sha256=current)
+        patched = self.services.patch("demo", "hello.txt", 1, 1, "patched\n", expected_sha256=replaced["sha256"])
+        self.assertEqual("patched\n", (self.root / "hello.txt").read_text(encoding="utf-8"))
+        deleted = self.services.delete("demo", "hello.txt", expected_sha256=patched["sha256"])
+        self.assertIn("trash_path", deleted)
+        self.assertFalse((self.root / "hello.txt").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

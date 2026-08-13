@@ -72,6 +72,14 @@ class ApiTests(unittest.TestCase):
                 payload = json.loads(response.read())
             self.assertNotIn("Unsupported facade operation", json.dumps(payload))
 
+    def test_read_and_edit_facades_expose_only_implemented_text_operations(self) -> None:
+        schema = build_schema("https://example.test")
+        read = schema["paths"]["/bridge/read"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["operation"]["enum"]
+        edit = schema["paths"]["/bridge/edit"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["operation"]["enum"]
+
+        self.assertEqual({"projects", "tree", "read", "search", "metadata"}, set(read))
+        self.assertEqual({"create", "write", "replace", "patch", "delete"}, set(edit))
+
 
 if __name__ == "__main__":
     unittest.main()

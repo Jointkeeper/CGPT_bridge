@@ -50,10 +50,26 @@ class _Handler(BaseHTTPRequestHandler):
                 raise ValueError("JSON body must be an object.")
             services = self.server.services
             operation = body.get("operation")
-            if self.path == "/bridge/read" and operation == "read":
+            if self.path == "/bridge/read" and operation == "projects":
+                result = services.projects()
+            elif self.path == "/bridge/read" and operation == "tree":
+                result = services.tree(body.get("project", ""), body.get("path", "."), max_depth=body.get("max_depth", 6), limit=body.get("limit", 800))
+            elif self.path == "/bridge/read" and operation == "read":
                 result = services.read(body.get("project", ""), body.get("path", ""), body.get("start_line", 1), body.get("end_line", 400))
+            elif self.path == "/bridge/read" and operation == "search":
+                result = services.search(body.get("project", ""), body.get("query", ""), body.get("path", "."))
+            elif self.path == "/bridge/read" and operation == "metadata":
+                result = services.metadata(body.get("project", ""), body.get("path", ""))
+            elif self.path == "/bridge/edit" and operation == "create":
+                result = services.create(body.get("project", ""), body.get("path", ""), body.get("content", ""))
             elif self.path == "/bridge/edit" and operation == "write":
                 result = services.write(body.get("project", ""), body.get("path", ""), body.get("content", ""), body.get("expected_sha256"))
+            elif self.path == "/bridge/edit" and operation == "replace":
+                result = services.replace(body.get("project", ""), body.get("path", ""), body.get("old", ""), body.get("new", ""), expected_sha256=body.get("expected_sha256", ""))
+            elif self.path == "/bridge/edit" and operation == "patch":
+                result = services.patch(body.get("project", ""), body.get("path", ""), body.get("start_line"), body.get("end_line"), body.get("replacement", ""), expected_sha256=body.get("expected_sha256", ""))
+            elif self.path == "/bridge/edit" and operation == "delete":
+                result = services.delete(body.get("project", ""), body.get("path", ""), expected_sha256=body.get("expected_sha256", ""))
             elif self.path == "/bridge/asset" and operation == "metadata":
                 result = services.asset_metadata(body.get("project", ""), body.get("path", ""))
             elif self.path == "/bridge/git" and operation == "status":
