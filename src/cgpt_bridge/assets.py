@@ -54,9 +54,11 @@ class AssetService:
 
     @staticmethod
     def _validate_mime(data: bytes, mime_type: str) -> dict[str, Any]:
-        if mime_type != "image/png":
-            raise ValueError("Only image/png is supported for binary create/write in v1.0.")
-        return _png_info(data)
+        if mime_type == "image/png":
+            return _png_info(data)
+        if mime_type == "application/octet-stream":
+            return {"mime_type": mime_type}
+        raise ValueError("Supported binary MIME types are image/png and application/octet-stream.")
 
     def _store(self, project: ProjectConfig, target: Path, data: bytes, mime_type: str, expected_sha256: str | None) -> dict[str, Any]:
         self.consent.require_writes()
@@ -105,7 +107,8 @@ class AssetService:
         target = self._asset_path(project, destination_path)
         if target.exists() and expected_sha256 is None:
             raise ValueError("expected_sha256 is required to replace an existing asset.")
-        return self._store(project, target, data, "image/png", expected_sha256)
+        mime_type = "image/png" if data.startswith(PNG_SIGNATURE) else "application/octet-stream"
+        return self._store(project, target, data, mime_type, expected_sha256)
 
     def metadata(self, project_id: str, path: str) -> dict[str, Any]:
         project = self._project(project_id)

@@ -22,6 +22,24 @@ class CliTests(unittest.TestCase):
             report = json.loads(lines[-1])
             self.assertIn("checks", report)
 
+    def test_add_project_accepts_explicit_asset_and_staging_directories(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "project"
+            staging = Path(temp) / "staging"
+            root.mkdir()
+            staging.mkdir()
+            main(["--state-dir", temp, "init"])
+            main([
+                "--state-dir", temp,
+                "add-project", "demo", str(root),
+                "--asset-dir", "game/assets",
+                "--staging-dir", str(staging),
+            ])
+
+            config = json.loads((Path(temp) / "config.json").read_text(encoding="utf-8"))
+            self.assertEqual(["game/assets"], config["projects"]["demo"]["asset_dirs"])
+            self.assertEqual([str(staging.resolve())], config["projects"]["demo"]["staging_dirs"])
+
 
 if __name__ == "__main__":
     unittest.main()

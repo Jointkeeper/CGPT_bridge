@@ -82,6 +82,8 @@ class _Handler(BaseHTTPRequestHandler):
                 result = services.assets.inspect_image(body.get("project", ""), body.get("path", ""))
             elif self.path == "/bridge/asset" and operation == "validate":
                 result = services.assets.validate(body.get("project", ""), body.get("path", ""), expected_width=body.get("expected_width"), expected_height=body.get("expected_height"), require_alpha=body.get("require_alpha"))
+            elif self.path == "/bridge/asset" and operation == "delete":
+                result = services.assets.delete(body.get("project", ""), body.get("path", ""), expected_sha256=body.get("expected_sha256", ""))
             elif self.path == "/bridge/git" and operation == "status":
                 result = services.git_status(body.get("project", ""))
             elif self.path == "/bridge/git" and operation == "diff":

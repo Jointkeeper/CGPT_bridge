@@ -48,6 +48,9 @@ class ApiTests(unittest.TestCase):
         schema = build_schema("https://example.test")
         operation_ids = {item["post"]["operationId"] for item in schema["paths"].values()}
         self.assertEqual({"bridgeRead", "bridgeEdit", "bridgeAsset", "bridgeValidate", "bridgeGit", "bridgeAdmin"}, operation_ids)
+        self.assertEqual("1.0.0", schema["info"]["version"])
+        self.assertIn("delete", schema["paths"]["/bridge/asset"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["operation"]["enum"])
+        self.assertIn("application/octet-stream", schema["paths"]["/bridge/asset"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["mime_type"]["enum"])
         consequential = {
             item["post"]["operationId"]
             for item in schema["paths"].values()
@@ -85,7 +88,7 @@ class ApiTests(unittest.TestCase):
         schema = build_schema("https://example.test")
         asset = schema["paths"]["/bridge/asset"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["operation"]["enum"]
 
-        self.assertEqual({"create_binary", "write_binary", "import", "metadata", "image_inspect", "validate"}, set(asset))
+        self.assertEqual({"create_binary", "write_binary", "import", "metadata", "image_inspect", "validate", "delete"}, set(asset))
 
     def test_git_facade_exposes_only_conservative_fixed_argument_operations(self) -> None:
         schema = build_schema("https://example.test")

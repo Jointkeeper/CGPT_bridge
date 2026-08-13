@@ -33,7 +33,7 @@ def resolve_project_path(project_root: Path, relative_path: str) -> Path:
         candidate.relative_to(root)
     except ValueError as exc:
         raise ValueError("Path escapes the configured project root.") from exc
-    if candidate.name.lower() in _SECRET_NAMES or candidate.suffix.lower() in _SECRET_SUFFIXES:
+    if candidate.name.lower().startswith(".env") or candidate.name.lower() in _SECRET_NAMES or candidate.suffix.lower() in _SECRET_SUFFIXES:
         raise ValueError("Secret-bearing paths are not available through CGPT Bridge.")
     return candidate
 

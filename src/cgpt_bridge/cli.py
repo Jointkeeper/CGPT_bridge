@@ -22,6 +22,8 @@ def main(argv: list[str] | None = None) -> None:
     add = commands.add_parser("add-project")
     add.add_argument("id")
     add.add_argument("root")
+    add.add_argument("--asset-dir", action="append", dest="asset_dirs")
+    add.add_argument("--staging-dir", action="append", dest="staging_dirs")
     commands.add_parser("schema")
     schema = commands.choices["schema"]
     schema.add_argument("--server-url", default="http://127.0.0.1:8753")
@@ -38,7 +40,12 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "doctor":
         print(json.dumps(doctor_report(config), ensure_ascii=False)); return
     if args.command == "add-project":
-        config.add_project(args.id, Path(args.root)); config.save(); print(args.id); return
+        config.add_project(
+            args.id,
+            Path(args.root),
+            asset_dirs=args.asset_dirs,
+            staging_dirs=[Path(path) for path in args.staging_dirs or []],
+        ); config.save(); print(args.id); return
     if args.command == "schema":
         print(json.dumps(build_schema(args.server_url), indent=2)); return
     if args.command == "writes":

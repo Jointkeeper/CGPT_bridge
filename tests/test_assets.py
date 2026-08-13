@@ -52,6 +52,20 @@ class AssetServiceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "basename"):
             self.assets.import_staged("demo", "../source.png", "assets/nope.png")
 
+    def test_generic_binary_can_be_created_and_deleted_with_sha_protection(self) -> None:
+        payload = base64.b64encode(b"CGPT Bridge binary probe\x00").decode("ascii")
+        created = self.assets.create_binary("demo", "assets/probe.bin", payload, "application/octet-stream")
+
+        self.assertEqual("application/octet-stream", created["mime_type"])
+        self.assertNotIn("width", created)
+        self.assertEqual(".bin", self.assets.metadata("demo", "assets/probe.bin")["extension"])
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            self.assets.delete("demo", "assets/probe.bin", expected_sha256="stale")
+
+        deleted = self.assets.delete("demo", "assets/probe.bin", expected_sha256=created["sha256"])
+        self.assertFalse((self.root / "assets" / "probe.bin").exists())
+        self.assertTrue(deleted["trash_path"].endswith("assets/probe.bin"))
+
 
 if __name__ == "__main__":
     unittest.main()
