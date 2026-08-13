@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from cgpt_bridge.assets import AssetService
 from cgpt_bridge.config import BridgeConfig
 from cgpt_bridge.safety import Consent, move_to_trash, resolve_project_path, sha256_file
 
@@ -22,6 +23,7 @@ class BridgeServices:
     def __init__(self, config: BridgeConfig, consent: Consent) -> None:
         self.config = config
         self.consent = consent
+        self.assets = AssetService(config, consent)
 
     def _project_root(self, project_id: str) -> Path:
         return self.config.project(project_id).root
@@ -140,11 +142,7 @@ class BridgeServices:
         return {"project": project_id, "query": query, "paths": matches}
 
     def asset_metadata(self, project_id: str, path: str) -> dict[str, Any]:
-        root = self._project_root(project_id)
-        target = resolve_project_path(root, path)
-        if not target.is_file():
-            raise FileNotFoundError(path)
-        return {"project": project_id, "path": target.relative_to(root).as_posix(), "size_bytes": target.stat().st_size, "sha256": sha256_file(target), "extension": target.suffix.lower()}
+        return self.assets.metadata(project_id, path)
 
     def projects(self) -> dict[str, Any]:
         return {"projects": sorted(self.config.projects), "default_project": self.config.default_project}

@@ -21,6 +21,8 @@ class ApiTests(unittest.TestCase):
         root = Path(self.temp.name) / "project"
         root.mkdir()
         (root / "readme.txt").write_text("hello", encoding="utf-8")
+        (root / "assets").mkdir()
+        (root / "assets" / "sample.png").write_bytes(b"not-inspected-here")
         config = BridgeConfig.initialize(Path(self.temp.name) / "config.json")
         config.add_project("demo", root)
         self.server = BridgeHttpServer(("127.0.0.1", 0), BridgeServices(config, Consent(Path(self.temp.name) / "state")), config.token)
@@ -57,7 +59,7 @@ class ApiTests(unittest.TestCase):
         base = f"http://127.0.0.1:{self.server.server_port}"
         token = self.server.token
         calls = {
-            "/bridge/asset": {"operation": "metadata", "project": "demo", "path": "readme.txt"},
+            "/bridge/asset": {"operation": "metadata", "project": "demo", "path": "assets/sample.png"},
             "/bridge/admin": {"operation": "status"},
             "/visual": {"operation": "status"},
         }
@@ -79,6 +81,12 @@ class ApiTests(unittest.TestCase):
 
         self.assertEqual({"projects", "tree", "read", "search", "metadata"}, set(read))
         self.assertEqual({"create", "write", "replace", "patch", "delete"}, set(edit))
+
+    def test_asset_facade_exposes_the_stable_binary_asset_operations(self) -> None:
+        schema = build_schema("https://example.test")
+        asset = schema["paths"]["/bridge/asset"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["operation"]["enum"]
+
+        self.assertEqual({"create_binary", "write_binary", "import", "metadata", "image_inspect", "validate"}, set(asset))
 
 
 if __name__ == "__main__":

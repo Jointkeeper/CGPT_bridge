@@ -72,6 +72,16 @@ class _Handler(BaseHTTPRequestHandler):
                 result = services.delete(body.get("project", ""), body.get("path", ""), expected_sha256=body.get("expected_sha256", ""))
             elif self.path == "/bridge/asset" and operation == "metadata":
                 result = services.asset_metadata(body.get("project", ""), body.get("path", ""))
+            elif self.path == "/bridge/asset" and operation == "create_binary":
+                result = services.assets.create_binary(body.get("project", ""), body.get("path", ""), body.get("base64_content", ""), body.get("mime_type", ""))
+            elif self.path == "/bridge/asset" and operation == "write_binary":
+                result = services.assets.write_binary(body.get("project", ""), body.get("path", ""), body.get("base64_content", ""), body.get("mime_type", ""), expected_sha256=body.get("expected_sha256", ""))
+            elif self.path == "/bridge/asset" and operation == "import":
+                result = services.assets.import_staged(body.get("project", ""), body.get("source_name", ""), body.get("path", ""), expected_sha256=body.get("expected_sha256"))
+            elif self.path == "/bridge/asset" and operation == "image_inspect":
+                result = services.assets.inspect_image(body.get("project", ""), body.get("path", ""))
+            elif self.path == "/bridge/asset" and operation == "validate":
+                result = services.assets.validate(body.get("project", ""), body.get("path", ""), expected_width=body.get("expected_width"), expected_height=body.get("expected_height"), require_alpha=body.get("require_alpha"))
             elif self.path == "/bridge/git" and operation == "status":
                 result = services.git_status(body.get("project", ""))
             elif self.path == "/bridge/validate" and operation == "run":
@@ -83,5 +93,5 @@ class _Handler(BaseHTTPRequestHandler):
             else:
                 raise ValueError("Unsupported facade operation.")
             self._json(200, result)
-        except (ValueError, PermissionError, FileNotFoundError) as exc:
+        except (ValueError, PermissionError, FileNotFoundError, FileExistsError) as exc:
             self._json(400 if not isinstance(exc, PermissionError) else 423, {"error": str(exc)})
