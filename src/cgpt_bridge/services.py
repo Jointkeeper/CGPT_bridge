@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from cgpt_bridge.assets import AssetService
+from cgpt_bridge.audit import AuditLog
 from cgpt_bridge.config import BridgeConfig
 from cgpt_bridge.git_ops import GitService
 from cgpt_bridge.safety import Consent, move_to_trash, resolve_project_path, sha256_file
@@ -26,6 +27,7 @@ class BridgeServices:
         self.consent = consent
         self.assets = AssetService(config, consent)
         self.git = GitService(config, consent)
+        self.audit_log = AuditLog(consent.state_root / "audit.jsonl")
 
     def _project_root(self, project_id: str) -> Path:
         return self.config.project(project_id).root
@@ -158,6 +160,19 @@ class BridgeServices:
 
     def admin_status(self) -> dict[str, Any]:
         return {"projects": sorted(self.config.projects), "default_project": self.config.default_project, "writes_enabled": self.consent.writes_enabled(), "ui_control_enabled": self.consent.ui_enabled()}
+
+    def admin_audit(self, limit: int = 50) -> dict[str, Any]:
+        return {"events": self.audit_log.recent(limit)}
+
+    def admin_backups(self, limit: int = 50) -> dict[str, Any]:
+        if not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ValueError("Backup limit must be from 1 to 100.")
+        root = self.consent.state_root / "backups"
+        entries = sorted((path for path in root.rglob("*") if path.is_file()), reverse=True)[:limit] if root.is_dir() else []
+        return {"backups": [{"path": str(path.relative_to(self.consent.state_root)), "size_bytes": path.stat().st_size} for path in entries]}
+
+    def admin_consent(self) -> dict[str, Any]:
+        return {"writes_enabled": self.consent.writes_enabled(), "ui_control_enabled": self.consent.ui_enabled(), "managed_locally": True}
 
     def git_status(self, project_id: str) -> dict[str, Any]:
         return self.git.status(project_id)

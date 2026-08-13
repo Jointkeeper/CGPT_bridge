@@ -100,10 +100,16 @@ class _Handler(BaseHTTPRequestHandler):
                 result = services.validate(body.get("project", ""), body.get("task", ""))
             elif self.path == "/bridge/admin" and operation == "status":
                 result = services.admin_status()
-            elif self.path == "/visual" and operation == "status":
-                result = {"adapter": "none", "state": "unsupported", "message": "No visual adapter is configured in CGPT Bridge v0.1."}
+            elif self.path == "/bridge/admin" and operation == "audit":
+                result = services.admin_audit(body.get("limit", 50))
+            elif self.path == "/bridge/admin" and operation == "backups":
+                result = services.admin_backups(body.get("limit", 50))
+            elif self.path == "/bridge/admin" and operation == "consent":
+                result = services.admin_consent()
             else:
                 raise ValueError("Unsupported facade operation.")
+            services.audit_log.append("api_operation", str(body.get("project", "")), {"route": self.path, "operation": operation})
             self._json(200, result)
         except (ValueError, PermissionError, FileNotFoundError, FileExistsError) as exc:
             self._json(400 if not isinstance(exc, PermissionError) else 423, {"error": str(exc)})
+            return

@@ -47,13 +47,13 @@ class ApiTests(unittest.TestCase):
     def test_schema_has_exactly_seven_actions(self) -> None:
         schema = build_schema("https://example.test")
         operation_ids = {item["post"]["operationId"] for item in schema["paths"].values()}
-        self.assertEqual({"bridgeRead", "bridgeEdit", "bridgeAsset", "bridgeValidate", "bridgeGit", "bridgeAdmin", "bridgeVisual"}, operation_ids)
+        self.assertEqual({"bridgeRead", "bridgeEdit", "bridgeAsset", "bridgeValidate", "bridgeGit", "bridgeAdmin"}, operation_ids)
         consequential = {
             item["post"]["operationId"]
             for item in schema["paths"].values()
             if item["post"].get("x-openai-isConsequential")
         }
-        self.assertEqual({"bridgeEdit"}, consequential)
+        self.assertEqual({"bridgeEdit", "bridgeAsset", "bridgeGit"}, consequential)
 
     def test_every_declared_facade_has_an_honest_minimum_response(self) -> None:
         base = f"http://127.0.0.1:{self.server.server_port}"
@@ -61,7 +61,6 @@ class ApiTests(unittest.TestCase):
         calls = {
             "/bridge/asset": {"operation": "metadata", "project": "demo", "path": "assets/sample.png"},
             "/bridge/admin": {"operation": "status"},
-            "/visual": {"operation": "status"},
         }
         for route, body in calls.items():
             request = urllib.request.Request(
