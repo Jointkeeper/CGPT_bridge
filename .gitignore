@@ -1,0 +1,21 @@
+# Python build and interpreter artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+
+# CGPT Bridge local state and user configuration
+.cgpt-bridge/
+config.json
+*.log
+*.jsonl
+.qa/
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
