@@ -1,0 +1,44 @@
+from __future__ import annotations
+
+import argparse
+import json
+
+from cgpt_bridge.api import BridgeHttpServer
+from cgpt_bridge.config import BridgeConfig
+from cgpt_bridge.safety import Consent
+from cgpt_bridge.schema import build_schema
+from cgpt_bridge.services import BridgeServices
+from cgpt_bridge.state import StatePaths
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="cgpt-bridge")
+    parser.add_argument("--state-dir")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("init")
+    add = commands.add_parser("add-project")
+    add.add_argument("id")
+    add.add_argument("root")
+    commands.add_parser("schema")
+    start = commands.add_parser("start")
+    start.add_argument("--port", type=int, default=8753)
+    toggle = commands.add_parser("writes")
+    toggle.add_argument("value", choices=["on", "off"])
+    ui = commands.add_parser("ui")
+    ui.add_argument("value", choices=["on", "off"])
+    args = parser.parse_args()
+    paths = StatePaths(root=__import__("pathlib").Path(args.state_dir).resolve()) if args.state_dir else StatePaths.for_current_user()
+    config = BridgeConfig.initialize(paths.config)
+    consent = Consent(paths.root)
+    if args.command == "init":
+        config.save(); print(config.path); return
+    if args.command == "add-project":
+        config.add_project(args.id, __import__("pathlib").Path(args.root)); config.save(); print(args.id); return
+    if args.command == "schema":
+        print(json.dumps(build_schema("http://127.0.0.1:8753"), indent=2)); return
+    if args.command in {"writes", "ui"}:
+        method = getattr(consent, f"{'enable' if args.value == 'on' else 'disable'}_{'writes' if args.command == 'writes' else 'ui'}")
+        method(); print(f"{args.command} {args.value}"); return
+    server = BridgeHttpServer(("127.0.0.1", args.port), BridgeServices(config, consent), config.token)
+    print(f"CGPT Bridge listening on http://127.0.0.1:{server.server_port}")
+    server.serve_forever()

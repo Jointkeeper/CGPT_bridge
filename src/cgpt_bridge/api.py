@@ -1,0 +1,65 @@
+from __future__ import annotations
+
+import hmac
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+from cgpt_bridge.services import BridgeServices
+
+
+class BridgeHttpServer(ThreadingHTTPServer):
+    def __init__(self, address: tuple[str, int], services: BridgeServices, token: str) -> None:
+        self.services = services
+        self.token = token
+        super().__init__(address, _Handler)
+
+
+class _Handler(BaseHTTPRequestHandler):
+    def log_message(self, _format: str, *_args: Any) -> None:
+        pass
+
+    def _json(self, status: int, payload: dict[str, Any]) -> None:
+        data = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _authorized(self) -> bool:
+        return hmac.compare_digest(self.headers.get("Authorization", ""), f"Bearer {self.server.token}")
+
+    def do_GET(self) -> None:
+        if self.path == "/health":
+            self._json(200, {"ok": True, "service": "CGPT Bridge"})
+        else:
+            self._json(404, {"error": "Not found"})
+
+    def do_POST(self) -> None:
+        if not self._authorized():
+            self._json(401, {"error": "Unauthorized"})
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 6_000_000:
+                raise ValueError("Invalid body size.")
+            body = json.loads(self.rfile.read(size).decode("utf-8"))
+            if not isinstance(body, dict):
+                raise ValueError("JSON body must be an object.")
+            services = self.server.services
+            operation = body.get("operation")
+            if self.path == "/bridge/read" and operation == "read":
+                result = services.read(body.get("project", ""), body.get("path", ""))
+            elif self.path == "/bridge/edit" and operation == "write":
+                result = services.write(body.get("project", ""), body.get("path", ""), body.get("content", ""))
+            elif self.path == "/bridge/git" and operation == "status":
+                result = services.git_status(body.get("project", ""))
+            elif self.path == "/bridge/validate" and operation == "run":
+                result = services.validate(body.get("project", ""), body.get("task", ""))
+            else:
+                raise ValueError("Unsupported facade operation.")
+            self._json(200, result)
+        except (ValueError, PermissionError, FileNotFoundError) as exc:
+            self._json(400 if not isinstance(exc, PermissionError) else 423, {"error": str(exc)})

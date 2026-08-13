@@ -1,0 +1,12 @@
+{
+  "token": "generated-by-cgpt-bridge-init",
+  "default_project": "my-project",
+  "projects": {
+    "my-project": {
+      "root": "/absolute/path/to/project",
+      "validation": {
+        "unit_tests": ["python", "-m", "unittest", "discover", "-v"]
+      }
+    }
+  }
+}

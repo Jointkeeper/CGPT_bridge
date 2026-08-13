@@ -1,0 +1,52 @@
+from __future__ import annotations
+
+import json
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from cgpt_bridge.api import BridgeHttpServer
+from cgpt_bridge.config import BridgeConfig
+from cgpt_bridge.safety import Consent
+from cgpt_bridge.schema import build_schema
+from cgpt_bridge.services import BridgeServices
+
+
+class ApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        root = Path(self.temp.name) / "project"
+        root.mkdir()
+        (root / "readme.txt").write_text("hello", encoding="utf-8")
+        config = BridgeConfig.initialize(Path(self.temp.name) / "config.json")
+        config.add_project("demo", root)
+        self.server = BridgeHttpServer(("127.0.0.1", 0), BridgeServices(config, Consent(Path(self.temp.name) / "state")), config.token)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+        self.temp.cleanup()
+
+    def test_health_is_public_and_facade_requires_token(self) -> None:
+        base = f"http://127.0.0.1:{self.server.server_port}"
+        with urllib.request.urlopen(base + "/health") as response:
+            self.assertTrue(json.loads(response.read())["ok"])
+        request = urllib.request.Request(base + "/bridge/read", data=b'{"operation":"read","project":"demo","path":"readme.txt"}', method="POST", headers={"Content-Type": "application/json"})
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(request)
+        self.assertEqual(401, error.exception.code)
+
+    def test_schema_has_exactly_seven_actions(self) -> None:
+        schema = build_schema("https://example.test")
+        operation_ids = {item["post"]["operationId"] for item in schema["paths"].values()}
+        self.assertEqual({"bridgeRead", "bridgeEdit", "bridgeAsset", "bridgeValidate", "bridgeGit", "bridgeAdmin", "bridgeVisual"}, operation_ids)
+
+
+if __name__ == "__main__":
+    unittest.main()
