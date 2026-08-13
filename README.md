@@ -21,7 +21,7 @@ Requires Python 3.11 or later and Git for Git operations.
 python -m pip install .
 cgpt-bridge init
 cgpt-bridge add-project my-project /absolute/path/to/project
-cgpt-bridge schema > OPENAPI_READY.json
+cgpt-bridge schema --server-url https://your-authenticated-tunnel.example > OPENAPI_READY.json
 cgpt-bridge start
 ```
 
@@ -31,10 +31,14 @@ On Windows use an absolute path such as `C:\Projects\my-project`.
 
 1. Start the bridge.
 2. Publish its loopback endpoint through a tunnel you trust, with authentication preserved.
-3. Run `cgpt-bridge schema`, replace the `servers[0].url` with your tunnel URL, and add the JSON to Custom GPT **Actions**.
+3. Run `cgpt-bridge schema --server-url https://your-tunnel.example` and add the JSON to Custom GPT **Actions**.
 4. Set authentication to a bearer token using the value from your local config file.
 
 Custom GPT Actions cannot attach a local screenshot into the current chat. Never expose a bridge without authentication or register project roots you do not intend the GPT to access.
+
+## v0.1 Actions
+
+The schema intentionally remains at seven Actions. Their currently supported operations are `read`, `write`, `metadata`, `run`, `status` (Git), `status` (bridge administration), and `status` (visual adapter availability). A visual `unsupported` response means no desktop adapter has been installed; it is not a failed screenshot capture.
 
 ## Development
 

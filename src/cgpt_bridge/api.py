@@ -51,13 +51,19 @@ class _Handler(BaseHTTPRequestHandler):
             services = self.server.services
             operation = body.get("operation")
             if self.path == "/bridge/read" and operation == "read":
-                result = services.read(body.get("project", ""), body.get("path", ""))
+                result = services.read(body.get("project", ""), body.get("path", ""), body.get("start_line", 1), body.get("end_line", 400))
             elif self.path == "/bridge/edit" and operation == "write":
-                result = services.write(body.get("project", ""), body.get("path", ""), body.get("content", ""))
+                result = services.write(body.get("project", ""), body.get("path", ""), body.get("content", ""), body.get("expected_sha256"))
+            elif self.path == "/bridge/asset" and operation == "metadata":
+                result = services.asset_metadata(body.get("project", ""), body.get("path", ""))
             elif self.path == "/bridge/git" and operation == "status":
                 result = services.git_status(body.get("project", ""))
             elif self.path == "/bridge/validate" and operation == "run":
                 result = services.validate(body.get("project", ""), body.get("task", ""))
+            elif self.path == "/bridge/admin" and operation == "status":
+                result = services.admin_status()
+            elif self.path == "/visual" and operation == "status":
+                result = {"adapter": "none", "state": "unsupported", "message": "No visual adapter is configured in CGPT Bridge v0.1."}
             else:
                 raise ValueError("Unsupported facade operation.")
             self._json(200, result)

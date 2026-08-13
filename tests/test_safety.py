@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+import os
 from pathlib import Path
 
 from cgpt_bridge.safety import Consent, move_to_trash, resolve_project_path, sha256_file
@@ -48,6 +49,21 @@ class SafetyTests(unittest.TestCase):
 
             self.assertFalse(asset.exists())
             self.assertTrue((trash / result).is_file())
+
+    def test_resolve_project_path_rejects_an_internal_symlink(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "project"
+            root.mkdir()
+            target = root / "target"
+            target.mkdir()
+            link = root / "linked"
+            try:
+                os.symlink(target, link, target_is_directory=True)
+            except OSError as exc:
+                self.skipTest(f"Symlinks are unavailable in this test environment: {exc}")
+
+            with self.assertRaisesRegex(ValueError, "Symlinks"):
+                resolve_project_path(root, "linked/file.txt")
 
 
 if __name__ == "__main__":

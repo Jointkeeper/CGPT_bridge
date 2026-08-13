@@ -47,6 +47,25 @@ class ApiTests(unittest.TestCase):
         operation_ids = {item["post"]["operationId"] for item in schema["paths"].values()}
         self.assertEqual({"bridgeRead", "bridgeEdit", "bridgeAsset", "bridgeValidate", "bridgeGit", "bridgeAdmin", "bridgeVisual"}, operation_ids)
 
+    def test_every_declared_facade_has_an_honest_minimum_response(self) -> None:
+        base = f"http://127.0.0.1:{self.server.server_port}"
+        token = self.server.token
+        calls = {
+            "/bridge/asset": {"operation": "metadata", "project": "demo", "path": "readme.txt"},
+            "/bridge/admin": {"operation": "status"},
+            "/visual": {"operation": "status"},
+        }
+        for route, body in calls.items():
+            request = urllib.request.Request(
+                base + route,
+                data=json.dumps(body).encode("utf-8"),
+                method="POST",
+                headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
+            )
+            with urllib.request.urlopen(request) as response:
+                payload = json.loads(response.read())
+            self.assertNotIn("Unsupported facade operation", json.dumps(payload))
+
 
 if __name__ == "__main__":
     unittest.main()

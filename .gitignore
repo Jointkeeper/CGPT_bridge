@@ -10,6 +10,7 @@ dist/
 # CGPT Bridge local state and user configuration
 .cgpt-bridge/
 config.json
+OPENAPI_READY.json
 *.log
 *.jsonl
 .qa/

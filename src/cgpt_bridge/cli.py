@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 
 from cgpt_bridge.api import BridgeHttpServer
 from cgpt_bridge.config import BridgeConfig
@@ -20,6 +21,8 @@ def main() -> None:
     add.add_argument("id")
     add.add_argument("root")
     commands.add_parser("schema")
+    schema = commands.choices["schema"]
+    schema.add_argument("--server-url", default="http://127.0.0.1:8753")
     start = commands.add_parser("start")
     start.add_argument("--port", type=int, default=8753)
     toggle = commands.add_parser("writes")
@@ -27,15 +30,15 @@ def main() -> None:
     ui = commands.add_parser("ui")
     ui.add_argument("value", choices=["on", "off"])
     args = parser.parse_args()
-    paths = StatePaths(root=__import__("pathlib").Path(args.state_dir).resolve()) if args.state_dir else StatePaths.for_current_user()
+    paths = StatePaths(root=Path(args.state_dir).resolve()) if args.state_dir else StatePaths.for_current_user()
     config = BridgeConfig.initialize(paths.config)
     consent = Consent(paths.root)
     if args.command == "init":
         config.save(); print(config.path); return
     if args.command == "add-project":
-        config.add_project(args.id, __import__("pathlib").Path(args.root)); config.save(); print(args.id); return
+        config.add_project(args.id, Path(args.root)); config.save(); print(args.id); return
     if args.command == "schema":
-        print(json.dumps(build_schema("http://127.0.0.1:8753"), indent=2)); return
+        print(json.dumps(build_schema(args.server_url), indent=2)); return
     if args.command in {"writes", "ui"}:
         method = getattr(consent, f"{'enable' if args.value == 'on' else 'disable'}_{'writes' if args.command == 'writes' else 'ui'}")
         method(); print(f"{args.command} {args.value}"); return

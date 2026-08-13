@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 
 from cgpt_bridge.config import BridgeConfig
-from cgpt_bridge.safety import Consent
-from cgpt_bridge.services import BridgeServices
+from cgpt_bridge.safety import Consent, sha256_file
+from cgpt_bridge.services import MAX_TEXT_BYTES, BridgeServices
 
 
 class BridgeServicesTests(unittest.TestCase):
@@ -45,6 +45,19 @@ class BridgeServicesTests(unittest.TestCase):
         self.assertEqual("new.txt", result["path"])
         with self.assertRaisesRegex(ValueError, "not configured"):
             self.services.validate("demo", "arbitrary shell")
+
+    def test_write_rejects_content_over_the_public_api_limit(self) -> None:
+        self.services.consent.enable_writes()
+
+        with self.assertRaisesRegex(ValueError, "too large"):
+            self.services.write("demo", "too-large.txt", "x" * (MAX_TEXT_BYTES + 1))
+
+    def test_write_replaces_atomically_and_preserves_a_backup_of_existing_text(self) -> None:
+        self.services.consent.enable_writes()
+        result = self.services.write("demo", "hello.txt", "updated", expected_sha256=sha256_file(self.root / "hello.txt"))
+
+        self.assertEqual("updated", (self.root / "hello.txt").read_text(encoding="utf-8"))
+        self.assertTrue(Path(result["backup_path"]).is_file())
 
 
 if __name__ == "__main__":
