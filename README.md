@@ -122,9 +122,6 @@ Backed by [`src/cgpt_bridge/git_ops.py`](src/cgpt_bridge/git_ops.py), on top of 
 
 Remote operations (push/pull/fetch/clone) are not exposed — every Git operation stays local to the registered project root.
 
-## Non-goals
-
-CGPT Bridge intentionally has no Godot integration, desktop UI control, mouse/keyboard automation, screenshots, visual review, or external vision calls — this class of feature is inherently Windows-only (Godot/visual UI automation), and cross-platform correctness is a hard requirement for this project. There is also no bundled tunnel provider and no remote Git operations (push/pull/fetch/clone). Code execution exists (`python_run`, `run_command`, and the behavior-diff operations) but is deliberately narrow: no shell interpretation, and arbitrary executables only run if you explicitly add them to a project's `command_allowlist`.
 
 ## Development
 
