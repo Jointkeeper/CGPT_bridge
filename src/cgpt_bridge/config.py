@@ -18,6 +18,9 @@ class ProjectConfig:
     asset_dirs: tuple[str, ...]
     staging_dirs: tuple[Path, ...]
     validation: dict[str, list[str]]
+    python_executable: str = ""
+    command_allowlist: tuple[str, ...] = ()
+    protected_branches: tuple[str, ...] = ("main", "master")
 
 
 @dataclass
@@ -52,6 +55,9 @@ class BridgeConfig:
         asset_dirs: list[str] | None = None,
         staging_dirs: list[Path] | None = None,
         validation: dict[str, list[str]] | None = None,
+        python_executable: str | None = None,
+        command_allowlist: list[str] | None = None,
+        protected_branches: list[str] | None = None,
     ) -> None:
         normalized_id = str(project_id).strip().lower()
         if not _PROJECT_ID.fullmatch(normalized_id):
@@ -77,11 +83,31 @@ class BridgeConfig:
             if not isinstance(command, list) or not command or not all(isinstance(item, str) and item for item in command):
                 raise ValueError("Validation commands must be non-empty literal argument arrays.")
             safe_validation[str(name)] = list(command)
+        safe_python_executable = ""
+        if python_executable:
+            resolved_python = Path(str(python_executable)).expanduser()
+            if not resolved_python.is_file():
+                raise FileNotFoundError(f"python_executable not found: {resolved_python}")
+            safe_python_executable = str(resolved_python.resolve())
+        safe_allowlist: list[str] = []
+        for name in command_allowlist or []:
+            value = str(name).strip()
+            if not value or value in safe_allowlist:
+                continue
+            safe_allowlist.append(value)
+        safe_protected: list[str] = []
+        for name in (protected_branches if protected_branches is not None else ["main", "master"]):
+            value = str(name).strip()
+            if value and value not in safe_protected:
+                safe_protected.append(value)
         self.projects[normalized_id] = {
             "root": str(resolved_root),
             "asset_dirs": list(safe_asset_dirs),
             "staging_dirs": resolved_staging_dirs,
             "validation": safe_validation,
+            "python_executable": safe_python_executable,
+            "command_allowlist": safe_allowlist,
+            "protected_branches": safe_protected,
         }
         if not self.default_project:
             self.default_project = normalized_id
@@ -99,7 +125,12 @@ class BridgeConfig:
         validation = raw.get("validation", {})
         if not isinstance(validation, dict):
             raise ValueError("Invalid project validation configuration.")
-        return ProjectConfig(normalized_id, root, asset_dirs, staging_dirs, validation)
+        python_executable = str(raw.get("python_executable", ""))
+        command_allowlist = tuple(str(item) for item in raw.get("command_allowlist", []))
+        protected_branches = tuple(str(item) for item in raw.get("protected_branches", ["main", "master"])) or ("main", "master")
+        return ProjectConfig(
+            normalized_id, root, asset_dirs, staging_dirs, validation, python_executable, command_allowlist, protected_branches
+        )
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

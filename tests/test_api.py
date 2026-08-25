@@ -56,7 +56,40 @@ class ApiTests(unittest.TestCase):
             for item in schema["paths"].values()
             if item["post"].get("x-openai-isConsequential")
         }
-        self.assertEqual({"bridgeEdit", "bridgeAsset", "bridgeGit"}, consequential)
+        # bridgeValidate became consequential once it grew execution operations
+        # (python_run, run_command, ...) that run arbitrary project code, not just
+        # named validation tasks.
+        self.assertEqual({"bridgeEdit", "bridgeAsset", "bridgeGit", "bridgeValidate"}, consequential)
+
+    def test_facade_field_pool_has_no_type_or_enum_conflicts_across_facades(self) -> None:
+        # Regression guard: a single field name reused with a different type or a
+        # different meaning across operations has twice caused a real production bug
+        # in the sibling aetas_dev_bridge project (a shadowed "source"/"operation"
+        # field silently emptied at request time). Every facade shares one field
+        # pool by design (see schema.py's _FIELDS), so this asserts each field name
+        # maps to exactly one JSON Schema fragment everywhere it appears.
+        schema = build_schema("https://example.test")
+        seen: dict[str, Any] = {}
+        for path, item in schema["paths"].items():
+            properties = item["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]
+            for field_name, definition in properties.items():
+                if field_name == "operation":
+                    continue
+                if field_name in seen:
+                    self.assertEqual(seen[field_name], definition, f"Field '{field_name}' has conflicting definitions (last seen on {path}).")
+                else:
+                    seen[field_name] = definition
+
+    def test_no_operation_enum_defines_a_field_reserved_for_facade_routing(self) -> None:
+        # The dispatcher in api.py reads body["operation"] to route every request;
+        # a sub-operation field literally named "operation" or "action" would
+        # collide with that routing key. This exact mistake broke production twice
+        # in aetas_dev_bridge (processProjectPngAsset, inspectLocalDatabase).
+        schema = build_schema("https://example.test")
+        for path, item in schema["paths"].items():
+            properties = item["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]
+            self.assertNotIn("action", properties, f"{path} defines a reserved 'action' field.")
+            self.assertEqual(item["post"]["requestBody"]["content"]["application/json"]["schema"]["required"], ["operation"])
 
     def test_every_declared_facade_has_an_honest_minimum_response(self) -> None:
         base = f"http://127.0.0.1:{self.server.server_port}"
@@ -81,8 +114,14 @@ class ApiTests(unittest.TestCase):
         read = schema["paths"]["/bridge/read"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["operation"]["enum"]
         edit = schema["paths"]["/bridge/edit"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["operation"]["enum"]
 
-        self.assertEqual({"projects", "tree", "read", "search", "metadata"}, set(read))
-        self.assertEqual({"create", "write", "replace", "patch", "delete"}, set(edit))
+        self.assertEqual(
+            {"projects", "tree", "read", "search", "metadata", "read_many", "batch_metadata", "find_duplicate_blocks", "find_python_references", "find_related_tests"},
+            set(read),
+        )
+        self.assertEqual(
+            {"create", "write", "replace", "patch", "delete", "apply_patch", "trash_tree", "split_file", "project_replace", "transaction", "preview_transaction"},
+            set(edit),
+        )
 
     def test_asset_facade_exposes_the_stable_binary_asset_operations(self) -> None:
         schema = build_schema("https://example.test")
@@ -90,11 +129,28 @@ class ApiTests(unittest.TestCase):
 
         self.assertEqual({"create_binary", "write_binary", "import", "metadata", "image_inspect", "validate", "delete"}, set(asset))
 
-    def test_git_facade_exposes_only_conservative_fixed_argument_operations(self) -> None:
+    def test_git_facade_exposes_only_fixed_argument_operations(self) -> None:
+        # Every git operation takes a fixed set of named, typed arguments (no
+        # free-form command string) even though the operation surface has grown
+        # to full parity with aetas_dev_bridge's git primitives.
         schema = build_schema("https://example.test")
         git = schema["paths"]["/bridge/git"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["operation"]["enum"]
 
-        self.assertEqual({"status", "diff", "branches", "log", "worktrees", "stage", "commit"}, set(git))
+        self.assertEqual(
+            {
+                "status", "diff", "branches", "log", "worktrees", "stage", "commit",
+                "unstage", "create_branch", "switch_branch", "delete_branch", "delete_merged_branches",
+                "merge_branch", "abort_merge", "fast_forward_branch", "list_conflicts",
+                "checkout_ours", "checkout_theirs", "resolve_delete_modify",
+                "stash_list", "stash_push", "stash_show", "stash_drop", "stash_apply", "stash_pop", "stash_branch",
+                "cherry_pick", "cherry_pick_abort", "cherry_pick_continue",
+                "identity", "set_identity",
+                "restore_path", "read_at_ref", "show_commit", "changed_files", "diff_refs",
+                "merge_base", "is_ancestor", "ahead_behind",
+                "worktree_add", "worktree_remove", "worktree_prune",
+            },
+            set(git),
+        )
 
 
 if __name__ == "__main__":

@@ -70,6 +70,73 @@ class BridgeServicesTests(unittest.TestCase):
         self.assertEqual(["src/app.py"], tree["paths"])
         self.assertEqual(["src/app.py"], search["paths"])
 
+    def test_search_modes_support_content_files_count_and_pagination(self) -> None:
+        source = self.root / "src"
+        source.mkdir()
+        (source / "a.py").write_text("needle one\n" + ("padding line\n" * 20) + "needle two\n", encoding="utf-8")
+        (source / "b.py").write_text("needle three\n", encoding="utf-8")
+
+        content = self.services.search("demo", "needle", "src", mode="content", max_matches_per_file=5)
+        files = self.services.search("demo", "needle", "src", mode="files")
+        count = self.services.search("demo", "needle", "src", mode="count")
+        first_page = self.services.search("demo", "needle", "src", mode="files", limit=1)
+
+        self.assertEqual(2, content["matched_files"])
+        self.assertEqual("src/a.py", content["results"][0]["path"])
+        self.assertEqual(2, content["results"][0]["match_count"])
+        self.assertEqual("src/b.py", content["results"][1]["path"])
+        self.assertEqual(1, content["results"][1]["match_count"])
+        self.assertEqual({"src/a.py", "src/b.py"}, set(files["paths"]))
+        self.assertNotIn("results", count)
+        self.assertEqual(2, count["matched_files"])
+        self.assertEqual(1, first_page["returned"])
+        self.assertTrue(first_page["has_more"])
+        self.assertIsNotNone(first_page["next_cursor"])
+
+    def test_read_many_and_batch_metadata_report_per_item_errors_without_failing_the_batch(self) -> None:
+        (self.root / "second.txt").write_text("second file\n", encoding="utf-8")
+
+        read_batch = self.services.read_many("demo", [{"path": "hello.txt"}, {"path": "missing.txt"}])
+        metadata_batch = self.services.batch_metadata("demo", ["hello.txt", "second.txt", "missing.txt"])
+
+        self.assertEqual(1, len(read_batch["results"]))
+        self.assertEqual(1, len(read_batch["errors"]))
+        self.assertEqual("missing.txt", read_batch["errors"][0]["path"])
+        self.assertEqual(2, len(metadata_batch["results"]))
+        self.assertEqual(1, len(metadata_batch["errors"]))
+
+    def test_apply_unified_patch_requires_current_sha_and_applies_hunks(self) -> None:
+        self.services.consent.enable_writes()
+        current = sha256_file(self.root / "hello.txt")
+        patch = "@@ -1 +1 @@\n-hello bridge\n+hello patched\n"
+
+        with self.assertRaisesRegex(ValueError, "expected_sha256"):
+            self.services.apply_unified_patch("demo", "hello.txt", patch, expected_sha256="stale")
+
+        result = self.services.apply_unified_patch("demo", "hello.txt", patch, expected_sha256=current)
+        self.assertEqual("hello patched\n", (self.root / "hello.txt").read_text(encoding="utf-8"))
+        self.assertEqual(result["sha256"], sha256_file(self.root / "hello.txt"))
+
+    def test_trash_tree_refuses_project_root_and_git_tracked_directories_by_default(self) -> None:
+        self.services.consent.enable_writes()
+        tracked = self.root / "tracked"
+        tracked.mkdir()
+        (tracked / "keep.txt").write_text("keep\n", encoding="utf-8")
+        subprocess.run(["git", "add", "tracked/keep.txt"], cwd=self.root, check=True)
+
+        untracked = self.root / "scratch"
+        untracked.mkdir()
+        (untracked / "throwaway.txt").write_text("throwaway\n", encoding="utf-8")
+
+        with self.assertRaisesRegex(ValueError, "project root"):
+            self.services.trash_tree("demo", ".")
+        with self.assertRaisesRegex(PermissionError, "Git-tracked"):
+            self.services.trash_tree("demo", "tracked")
+
+        result = self.services.trash_tree("demo", "scratch")
+        self.assertFalse(untracked.exists())
+        self.assertEqual(1, result["file_count"])
+
     def test_replace_patch_and_delete_require_current_sha(self) -> None:
         current = sha256_file(self.root / "hello.txt")
         self.services.consent.enable_writes()

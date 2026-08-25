@@ -10,15 +10,18 @@ from typing import Any
 from cgpt_bridge.assets import AssetService
 from cgpt_bridge.audit import AuditLog
 from cgpt_bridge.config import BridgeConfig
+from cgpt_bridge.constants import _IGNORED_PARTS, _TEXT_SUFFIXES, MAX_TEXT_BYTES
+from cgpt_bridge.execution import ExecutionService
 from cgpt_bridge.git_ops import GitService
-from cgpt_bridge.safety import Consent, move_to_trash, resolve_project_path, sha256_file
+from cgpt_bridge.refactor import RefactorService
+from cgpt_bridge.safety import Consent, apply_unified_hunks, move_to_trash, resolve_project_path, sha256_file
+from cgpt_bridge.transactions import TransactionService
 
-MAX_TEXT_BYTES = 1 * 1024 * 1024
 MAX_READ_LINES = 400
 MAX_TREE_ENTRIES = 800
 MAX_SEARCH_RESULTS = 200
-_TEXT_SUFFIXES = {".txt", ".md", ".json", ".py", ".cs", ".gd", ".ts", ".js", ".yaml", ".yml"}
-_IGNORED_PARTS = {".git", ".hg", ".svn", ".cgpt-bridge", "node_modules", "__pycache__"}
+MAX_BATCH_ITEMS = 200
+MAX_SNIPPET_CHARS = 2500
 
 
 class BridgeServices:
@@ -27,6 +30,9 @@ class BridgeServices:
         self.consent = consent
         self.assets = AssetService(config, consent)
         self.git = GitService(config, consent)
+        self.execution = ExecutionService(config, consent)
+        self.refactor = RefactorService(config, consent)
+        self.transactions = TransactionService(config, consent)
         self.audit_log = AuditLog(consent.state_root / "audit.jsonl")
 
     def _project_root(self, project_id: str) -> Path:
@@ -128,22 +134,162 @@ class BridgeServices:
                 break
         return {"project": project_id, "path": target.relative_to(root).as_posix() if target != root else ".", "paths": result}
 
-    def search(self, project_id: str, query: str, path: str = ".") -> dict[str, Any]:
+    @staticmethod
+    def _find_occurrences(lower_body: str, needle: str, limit: int) -> list[int]:
+        positions: list[int] = []
+        start = 0
+        min_gap = 200
+        while len(positions) < limit:
+            index = lower_body.find(needle, start)
+            if index == -1:
+                break
+            if not positions or index - positions[-1] >= min_gap:
+                positions.append(index)
+            start = index + len(needle)
+        return positions
+
+    @staticmethod
+    def _snippet(body: str, position: int, size: int = MAX_SNIPPET_CHARS) -> tuple[str, int, int]:
+        start = max(0, position - size // 3)
+        end = min(len(body), start + size)
+        previous_newline = body.rfind("\n", 0, start)
+        next_newline = body.find("\n", end)
+        if previous_newline >= 0:
+            start = previous_newline + 1
+        if next_newline >= 0:
+            end = next_newline
+        selected = body[start:end]
+        start_line = body.count("\n", 0, start) + 1
+        return selected, start_line, start_line + selected.count("\n")
+
+    def search(
+        self,
+        project_id: str,
+        query: str,
+        path: str = ".",
+        *,
+        mode: str = "content",
+        max_matches_per_file: int = 1,
+        cursor: int = 0,
+        limit: int = MAX_SEARCH_RESULTS,
+    ) -> dict[str, Any]:
         if not isinstance(query, str) or not 1 <= len(query) <= 200:
             raise ValueError("Search query must contain from 1 to 200 characters.")
+        if mode not in {"content", "files", "count"}:
+            raise ValueError("mode must be one of: content, files, count.")
+        max_matches_per_file = max(1, min(20, int(max_matches_per_file)))
+        cursor = max(0, int(cursor))
+        limit = max(1, min(MAX_SEARCH_RESULTS, int(limit)))
         root = self._project_root(project_id)
         target = root if path in {"", "."} else resolve_project_path(root, path)
         if not target.is_dir():
             raise ValueError("Search path must be a directory.")
-        matches: list[str] = []
+        needle = query.lower()
+        found: list[dict[str, Any]] = []
+        scanned = 0
         for candidate in sorted(target.rglob("*")):
             if not candidate.is_file() or not self._visible(candidate, root) or candidate.suffix.lower() not in _TEXT_SUFFIXES:
                 continue
-            if candidate.stat().st_size <= MAX_TEXT_BYTES and query in candidate.read_text(encoding="utf-8", errors="replace"):
-                matches.append(candidate.relative_to(root).as_posix())
-            if len(matches) >= MAX_SEARCH_RESULTS:
-                break
-        return {"project": project_id, "query": query, "paths": matches}
+            if candidate.stat().st_size > MAX_TEXT_BYTES:
+                continue
+            body = candidate.read_text(encoding="utf-8", errors="replace")
+            lower_body = body.lower()
+            if needle not in lower_body:
+                continue
+            scanned += 1
+            entry: dict[str, Any] = {"path": candidate.relative_to(root).as_posix()}
+            if mode == "content":
+                positions = self._find_occurrences(lower_body, needle, max_matches_per_file)
+                matches = []
+                for position in positions:
+                    snippet, start_line, end_line = self._snippet(body, position)
+                    matches.append({"start_line": start_line, "end_line": end_line, "snippet": snippet})
+                entry["matches"] = matches
+                entry["match_count"] = len(matches)
+            found.append(entry)
+        found.sort(key=lambda item: item["path"])
+        if mode == "count":
+            return {"project": project_id, "query": query, "mode": mode, "matched_files": len(found)}
+        page = found[cursor : cursor + limit]
+        next_cursor = cursor + len(page)
+        has_more = next_cursor < len(found)
+        return {
+            "project": project_id,
+            "query": query,
+            "mode": mode,
+            "results": page if mode == "content" else [{"path": entry["path"]} for entry in page],
+            "paths": [entry["path"] for entry in page],
+            "returned": len(page),
+            "matched_files": len(found),
+            "scanned_files": scanned,
+            "cursor": cursor,
+            "next_cursor": next_cursor if has_more else None,
+            "has_more": has_more,
+        }
+
+    def read_many(self, project_id: str, requests: list[Any]) -> dict[str, Any]:
+        if not isinstance(requests, list) or not requests:
+            raise ValueError("requests must be a non-empty array.")
+        if len(requests) > MAX_BATCH_ITEMS:
+            raise ValueError(f"Too many read requests; maximum is {MAX_BATCH_ITEMS}.")
+        results: list[dict[str, Any]] = []
+        errors: list[dict[str, str]] = []
+        for raw_request in requests:
+            request = raw_request if isinstance(raw_request, dict) else {}
+            path_value = str(request.get("path", ""))
+            try:
+                results.append(self.read(project_id, path_value, request.get("start_line", 1), request.get("end_line", MAX_READ_LINES)))
+            except (ValueError, PermissionError, FileNotFoundError, FileExistsError) as exc:
+                errors.append({"path": path_value, "error": str(exc)})
+        return {"project": project_id, "results": results, "errors": errors, "requested": len(requests)}
+
+    def batch_metadata(self, project_id: str, paths: list[Any]) -> dict[str, Any]:
+        if not isinstance(paths, list) or not paths:
+            raise ValueError("paths must be a non-empty array.")
+        if len(paths) > MAX_BATCH_ITEMS:
+            raise ValueError(f"Too many paths; maximum is {MAX_BATCH_ITEMS}.")
+        results: list[dict[str, Any]] = []
+        errors: list[dict[str, str]] = []
+        for raw_path in paths:
+            path_value = str(raw_path)
+            try:
+                results.append(self.metadata(project_id, path_value))
+            except (ValueError, PermissionError, FileNotFoundError, FileExistsError) as exc:
+                errors.append({"path": path_value, "error": str(exc)})
+        return {"project": project_id, "results": results, "errors": errors, "requested": len(paths)}
+
+    def apply_unified_patch(self, project_id: str, path: str, patch: str, *, expected_sha256: str) -> dict[str, Any]:
+        current = self.read(project_id, path)["content"]
+        if not expected_sha256 or sha256_file(resolve_project_path(self._project_root(project_id), path)) != expected_sha256:
+            raise ValueError("expected_sha256 must match the current file before patching it.")
+        updated = apply_unified_hunks(current, patch)
+        return self.write(project_id, path, updated, expected_sha256=expected_sha256)
+
+    def trash_tree(self, project_id: str, path: str, *, require_untracked: bool = True) -> dict[str, Any]:
+        self.consent.require_writes()
+        root = self._project_root(project_id)
+        target = resolve_project_path(root, path)
+        if not target.is_dir():
+            raise ValueError("Path is not a directory.")
+        if target == root:
+            raise ValueError("Refusing to trash the project root.")
+        if require_untracked:
+            tracked = subprocess.run(["git", "ls-files", "--", str(target)], cwd=root, text=True, encoding="utf-8", capture_output=True, timeout=30, check=False, shell=False)
+            tracked_files = [line for line in tracked.stdout.splitlines() if line.strip()] if tracked.returncode == 0 else []
+            if tracked_files:
+                preview = ", ".join(tracked_files[:10])
+                if len(tracked_files) > 10:
+                    preview += f" (+{len(tracked_files) - 10} more)"
+                raise PermissionError(f"Refusing to trash a directory containing {len(tracked_files)} Git-tracked file(s): {preview}.")
+        file_count = sum(1 for entry in target.rglob("*") if entry.is_file())
+        trash_root = self.consent.state_root / "trash" / str(project_id)
+        destination_dir = trash_root
+        destination_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        relative = target.relative_to(root).as_posix()
+        destination = destination_dir / f"{stamp}__tree__{relative.replace('/', '__')}"
+        shutil.move(str(target), str(destination))
+        return {"project": project_id, "path": relative, "file_count": file_count, "trash_path": str(destination.relative_to(self.consent.state_root))}
 
     def asset_metadata(self, project_id: str, path: str) -> dict[str, Any]:
         return self.assets.metadata(project_id, path)
