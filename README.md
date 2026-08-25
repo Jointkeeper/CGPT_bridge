@@ -1,6 +1,6 @@
 # CGPT Bridge
 
-CGPT Bridge is a local, self-hosted safety boundary between a Custom GPT Action and directories you explicitly select. It exposes exactly six Actions (a Custom GPT can only register a small number of Actions), and each one internally dispatches dozens of named `operation` values — file access, binary assets, code execution/validation, refactoring, transactions, Git, and bridge administration. Cross-platform correctness (Windows/macOS/Linux) is a hard requirement, so there is no Godot or desktop UI automation of any kind — see [Non-goals](#non-goals).
+CGPT Bridge is a local, self-hosted safety boundary between a Custom GPT Action and directories you explicitly select. It exposes exactly six Actions (a Custom GPT can only register a small number of Actions), and each one internally dispatches dozens of named `operation` values — file access, binary assets, code execution/validation, refactoring, transactions, Git, and bridge administration. 
 
 ## Safety model
 
